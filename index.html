@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visualizing Prism Volume</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=JetBrains+Mono:wght@400;700&display=swap');
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+            overflow: hidden;
+        }
+
+        .math-font {
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* Custom Slider Styling */
+        input[type=range] {
+            -webkit-appearance: none; 
+            background: transparent; 
+        }
+        
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #4f46e5;
+            cursor: pointer;
+            margin-top: -6px; 
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+        }
+
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #d1d5db;
+            border-radius: 2px;
+        }
+
+        .canvas-container {
+            background: radial-gradient(circle at center, #ffffff 0%, #e5e7eb 100%);
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.05);
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col md:flex-row">
+
+    <!-- Left/Top Panel: Controls & Education -->
+    <div class="w-full md:w-1/3 h-auto md:h-full flex flex-col z-10 shadow-xl bg-white/95 relative border-r border-gray-200">
+        
+        <!-- Scrollable Content -->
+        <div class="flex-grow overflow-y-auto p-6 flex flex-col gap-6">
+            <!-- Header -->
+            <div>
+                <h1 class="text-2xl font-bold text-gray-800 tracking-tight">Prism Volume</h1>
+                <p class="text-sm text-gray-500 mt-1">Explore how Base Area and Height create Volume.</p>
+            </div>
+
+            <!-- The Formula Block -->
+            <div class="bg-indigo-50 border border-indigo-100 p-4 rounded-xl shadow-sm transition-all" id="formula-card">
+                <div class="text-center text-lg text-indigo-900 font-semibold mb-2">
+                    Formula: <span class="math-font text-indigo-600">V = B × h</span>
+                </div>
+                <div class="grid grid-cols-1 gap-2 text-sm text-indigo-800 opacity-90">
+                    <div class="flex justify-between border-b border-indigo-200 pb-1">
+                        <span>Base Area (<span class="math-font font-bold">B</span>):</span>
+                        <span id="display-base-area" class="math-font font-bold">0</span>
+                    </div>
+                    <div class="flex justify-between border-b border-indigo-200 pb-1">
+                        <span id="label-height-display">Height (<span class="math-font font-bold">h</span>):</span>
+                        <span id="display-height" class="math-font font-bold">0</span>
+                    </div>
+                    <div class="flex justify-between pt-1 text-base bg-indigo-100 rounded px-2 -mx-2 mt-1">
+                        <span>Volume (<span class="math-font font-bold">V</span>):</span>
+                        <span id="display-volume" class="math-font text-indigo-700 font-bold">0</span>
+                    </div>
+                </div>
+                <div id="slice-message" class="hidden mt-2 text-xs text-center text-rose-600 font-medium bg-rose-50 p-1 rounded">
+                    Cross-section is constant! Area = B
+                </div>
+            </div>
+
+            <!-- Controls -->
+            <div class="flex flex-col gap-5">
+                
+                <!-- Shape Selection -->
+                <div>
+                    <label class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Shape</label>
+                    <div class="flex bg-gray-100 p-1 rounded-lg mt-1">
+                        <button onclick="setShape('rect')" id="btn-rect" class="flex-1 py-2 text-sm rounded-md shadow-sm bg-white font-medium text-gray-800 transition-all">Rect</button>
+                        <button onclick="setShape('tri')" id="btn-tri" class="flex-1 py-2 text-sm rounded-md text-gray-500 font-medium hover:text-gray-700 transition-all">Tri</button>
+                        <button onclick="setShape('cyl')" id="btn-cyl" class="flex-1 py-2 text-sm rounded-md text-gray-500 font-medium hover:text-gray-700 transition-all">Cyl</button>
+                    </div>
+                </div>
+
+                <!-- Dimensions -->
+                <div class="space-y-4">
+                    <div>
+                        <div class="flex justify-between mb-1">
+                            <label id="label-dim1" class="text-sm font-medium text-gray-700">Width</label>
+                            <span id="val-dim1" class="text-xs font-bold text-indigo-500 bg-indigo-50 px-2 py-0.5 rounded">3</span>
+                        </div>
+                        <input type="range" id="slider-dim1" min="1" max="6" step="1" value="3" class="w-full">
+                    </div>
+
+                    <div id="container-dim2">
+                        <div class="flex justify-between mb-1">
+                            <label id="label-dim2" class="text-sm font-medium text-gray-700">Depth</label>
+                            <span id="val-dim2" class="text-xs font-bold text-indigo-500 bg-indigo-50 px-2 py-0.5 rounded">2</span>
+                        </div>
+                        <input type="range" id="slider-dim2" min="1" max="6" step="1" value="2" class="w-full">
+                    </div>
+
+                    <div class="pt-4 border-t border-gray-100">
+                        <div class="flex justify-between mb-1">
+                            <label id="label-height" class="text-sm font-bold text-gray-800">Height (h)</label>
+                            <span id="val-height" class="text-xs font-bold text-indigo-500 bg-indigo-50 px-2 py-0.5 rounded">5</span>
+                        </div>
+                        <input type="range" id="slider-height" min="1" max="8" step="1" value="5" class="w-full">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sticky Bottom Actions -->
+        <div class="p-4 bg-gray-50 border-t border-gray-200 grid grid-cols-2 gap-3 mt-auto">
+            <button onclick="animateFill()" class="py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg shadow-md hover:shadow-lg transition-all flex flex-col items-center justify-center gap-1 text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a5 5 0 1 0 0 10 5 5 0 1 0 0-10"/></svg>
+                <span>Fill Volume</span>
+            </button>
+            <button onclick="animateSlice()" class="py-3 bg-rose-500 hover:bg-rose-600 text-white font-bold rounded-lg shadow-md hover:shadow-lg transition-all flex flex-col items-center justify-center gap-1 text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="10" rx="2" ry="2"/><line x1="12" y1="17" x2="12" y2="21"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
+                <span>Scan Slice</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Right/Bottom Panel: 3D Canvas -->
+    <div class="relative w-full md:w-2/3 h-[50vh] md:h-full canvas-container">
+        <canvas id="bg" class="w-full h-full block outline-none cursor-move"></canvas>
+        
+        <!-- Legend Overlay -->
+        <div class="absolute top-4 right-4 flex flex-col gap-2 pointer-events-none">
+            <div class="flex items-center gap-2 bg-white/80 px-3 py-1.5 rounded-full backdrop-blur-sm text-xs shadow-sm">
+                <div class="w-3 h-3 rounded-full bg-indigo-500"></div>
+                <span class="font-medium text-gray-700">Volume</span>
+            </div>
+            <div class="flex items-center gap-2 bg-white/80 px-3 py-1.5 rounded-full backdrop-blur-sm text-xs shadow-sm">
+                <div class="w-3 h-3 rounded-full bg-orange-400"></div>
+                <span class="font-medium text-gray-700">Base Area</span>
+            </div>
+            <div class="flex items-center gap-2 bg-white/80 px-3 py-1.5 rounded-full backdrop-blur-sm text-xs shadow-sm">
+                <div class="w-3 h-3 rounded-full bg-rose-500"></div>
+                <span class="font-medium text-gray-700">Cross-Section</span>
+            </div>
+        </div>
+
+        <div class="absolute bottom-4 left-0 right-0 text-center pointer-events-none">
+            <span class="bg-white/70 backdrop-blur text-gray-500 text-[10px] px-2 py-1 rounded-full shadow-sm">
+                Drag to rotate view
+            </span>
+        </div>
+    </div>
+
+    <script>
+        // --- THREE.JS SETUP ---
+        const canvas = document.querySelector('#bg');
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+        renderer.setSize(canvas.clientWidth, canvas.clientHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+
+        const scene = new THREE.Scene();
+
+        // Camera Setup
+        const camera = new THREE.PerspectiveCamera(45, canvas.clientWidth / canvas.clientHeight, 0.1, 100);
+        camera.position.set(10, 8, 10);
+        camera.lookAt(0, 2.5, 0);
+
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        dirLight.position.set(5, 10, 7);
+        scene.add(dirLight);
+
+        const backLight = new THREE.DirectionalLight(0xffffff, 0.3);
+        backLight.position.set(-5, 5, -5);
+        scene.add(backLight);
+
+        // --- GRID TEXTURE GENERATOR ---
+        function createGridTexture() {
+            const size = 128;
+            const ctxCanvas = document.createElement('canvas');
+            ctxCanvas.width = size;
+            ctxCanvas.height = size;
+            const ctx = ctxCanvas.getContext('2d');
+
+            // Fill background (semi-transparent white)
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.2)'; 
+            ctx.fillRect(0, 0, size, size);
+
+            // Draw border (Grid lines)
+            ctx.strokeStyle = '#4f46e5'; // Indigo
+            ctx.lineWidth = 4;
+            ctx.strokeRect(0, 0, size, size);
+
+            const texture = new THREE.CanvasTexture(ctxCanvas);
+            texture.wrapS = THREE.RepeatWrapping;
+            texture.wrapT = THREE.RepeatWrapping;
+            return texture;
+        }
+
+        // --- MATERIALS ---
+        const wireframeMaterial = new THREE.LineBasicMaterial({ color: 0x9ca3af, transparent: true, opacity: 0.5 });
+        const gridWireMaterial = new THREE.LineBasicMaterial({ color: 0x6b7280, transparent: true, opacity: 0.3 });
+        
+        const baseMaterial = new THREE.MeshStandardMaterial({ 
+            color: 0xfbbf24, 
+            emissive: 0xf59e0b,
+            emissiveIntensity: 0.2,
+            roughness: 0.2,
+            metalness: 0.1,
+            side: THREE.DoubleSide
+        });
+
+        // Slice Material
+        const sliceMaterial = new THREE.MeshBasicMaterial({
+            color: 0xf43f5e, 
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.6
+        });
+        const sliceEdgeMaterial = new THREE.LineBasicMaterial({ color: 0x881337, linewidth: 2 });
+
+        // --- GROUPS ---
+        const mainGroup = new THREE.Group();
+        scene.add(mainGroup);
+
+        let currentMeshFill = null;
+        let currentMeshWire = null;
+        let currentSlice = null;
+
+        // --- STATE ---
+        let state = {
+            shape: 'rect',
+            dim1: 3, 
+            dim2: 2, 
+            height: 5,
+            fillProgress: 1.0,
+            mode: 'fill', // 'fill' or 'slice'
+            baseArea: 0,
+            volume: 0
+        };
+
+        // --- GEOMETRY HELPERS ---
+        function createGridLinesGeometry(w, h, d) {
+            const vertices = [];
+            // We want lines at every integer unit
+            // X lines (along X axis)
+            for (let y = 0; y <= h; y++) {
+                for (let z = 0; z <= d; z++) {
+                    vertices.push(-w/2, y - h/2, z - d/2);
+                    vertices.push(w/2, y - h/2, z - d/2);
+                }
+            }
+            // Y lines (along Y axis)
+            for (let x = 0; x <= w; x++) {
+                for (let z = 0; z <= d; z++) {
+                    vertices.push(x - w/2, -h/2, z - d/2);
+                    vertices.push(x - w/2, h/2, z - d/2);
+                }
+            }
+            // Z lines (along Z axis)
+            for (let x = 0; x <= w; x++) {
+                for (let y = 0; y <= h; y++) {
+                    vertices.push(x - w/2, y - h/2, -d/2);
+                    vertices.push(x - w/2, y - h/2, d/2);
+                }
+            }
+            const geometry = new THREE.BufferGeometry();
+            geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+            return geometry;
+        }
+
+        function createPrism() {
+            // Dispose old resources
+            while(mainGroup.children.length > 0){ 
+                const obj = mainGroup.children[0];
+                if(obj.geometry) obj.geometry.dispose();
+                // If using array of materials, dispose each
+                if(Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
+                else if(obj.material) obj.material.dispose();
+                mainGroup.remove(obj); 
+            }
+
+            let geometryBase, geometryFill, wireGeo, sliceGeo;
+            let fillMaterials = [];
+            const h = state.height;
+
+            if (state.shape === 'rect') {
+                const w = state.dim1;
+                const d = state.dim2;
+                
+                // Base & Slice (Plane)
+                geometryBase = new THREE.PlaneGeometry(w, d, w, d); // Segments match units
+                geometryBase.rotateX(-Math.PI / 2);
+                sliceGeo = new THREE.PlaneGeometry(w, d);
+                sliceGeo.rotateX(-Math.PI / 2);
+
+                // Wireframe: Custom Grid
+                const gridGeo = createGridLinesGeometry(w, h, d);
+                currentMeshWire = new THREE.LineSegments(gridGeo, gridWireMaterial);
+                currentMeshWire.position.y = h / 2;
+                mainGroup.add(currentMeshWire);
+
+                // Fill: Box with Textured Materials
+                // Create unique texture instances for sides vs top to handle repeats differently
+                const commonMatProps = {
+                    color: 0x6366f1,
+                    roughness: 0.1,
+                    metalness: 0.1,
+                    transparent: true,
+                    opacity: 0.9,
+                    side: THREE.DoubleSide
+                };
+
+                const matSideX = new THREE.MeshStandardMaterial({ ...commonMatProps, map: createGridTexture() });
+                const matSideZ = new THREE.MeshStandardMaterial({ ...commonMatProps, map: createGridTexture() });
+                const matTop = new THREE.MeshStandardMaterial({ ...commonMatProps, map: createGridTexture() });
+                
+                // Box Face Order: +x, -x, +y, -y, +z, -z
+                // Side X (Depth is Z): Repeat = (Depth, Height)
+                matSideX.map.repeat.set(d, 1); 
+                // Side Z (Width is X): Repeat = (Width, Height)
+                matSideZ.map.repeat.set(w, 1);
+                // Top (Width is X, Depth is Z): Repeat = (Width, Depth)
+                matTop.map.repeat.set(w, d);
+
+                fillMaterials = [matSideX, matSideX, matTop, matTop, matSideZ, matSideZ];
+
+                geometryFill = new THREE.BoxGeometry(w, 1, d); 
+
+            } 
+            else if (state.shape === 'tri') {
+                const w = state.dim1;
+                const d = state.dim2;
+                
+                const shape = new THREE.Shape();
+                shape.moveTo(-w/2, -d/2);
+                shape.lineTo(w/2, -d/2);
+                shape.lineTo(0, d/2);
+                shape.lineTo(-w/2, -d/2);
+
+                const extrudeSettings = { depth: h, bevelEnabled: false, curveSegments: 1 };
+                const extrudeSettingsFill = { depth: 1, bevelEnabled: false, curveSegments: 1 };
+
+                geometryFill = new THREE.ExtrudeGeometry(shape, extrudeSettingsFill);
+                geometryFill.center();
+
+                // Wireframe: Use normal edges but add horizontal layers
+                // Create basic wireframe
+                wireGeo = new THREE.ExtrudeGeometry(shape, extrudeSettings);
+                wireGeo.center();
+                const wireEdges = new THREE.EdgesGeometry(wireGeo);
+                currentMeshWire = new THREE.LineSegments(wireEdges, wireframeMaterial);
+                
+                // Add horizontal layer lines to wireframe
+                const layerGroup = new THREE.Group();
+                const layerShapeGeo = new THREE.ShapeGeometry(shape);
+                const layerEdgesGeo = new THREE.EdgesGeometry(layerShapeGeo);
+                
+                // Add a layer for every integer height
+                for(let i=1; i<h; i++){
+                    const l = new THREE.LineSegments(layerEdgesGeo, gridWireMaterial);
+                    l.position.z = i - h/2; // Extrude creates along Z centered
+                    layerGroup.add(l);
+                }
+                
+                // Combine
+                const combinedWire = new THREE.Group();
+                combinedWire.add(currentMeshWire);
+                combinedWire.add(layerGroup);
+                currentMeshWire = combinedWire;
+                
+                // Fix orientation for Triangle
+                currentMeshWire.rotation.x = Math.PI / 2;
+                currentMeshWire.rotation.z = Math.PI; 
+                currentMeshWire.position.y = h / 2;
+                
+                mainGroup.add(currentMeshWire);
+
+                // Fill Material: Simple with texture on sides if possible, but Extrude UVs are complex.
+                // Let's use a simple lined texture for "layers"
+                const layerTexture = createGridTexture();
+                
+                // Calculate perimeter to ensure grid matches integral dimensions
+                // Triangle sides: Base (w) + 2 * Slope
+                const slopeLen = Math.sqrt(Math.pow(w/2, 2) + Math.pow(d, 2));
+                const perimeter = w + 2 * slopeLen;
+                
+                // Set horizontal repeat to perimeter so 1 texture unit = 1 world unit
+                layerTexture.repeat.set(perimeter, 1); 
+
+                const matTri = new THREE.MeshStandardMaterial({
+                    color: 0x6366f1,
+                    roughness: 0.1,
+                    metalness: 0.1,
+                    transparent: true,
+                    opacity: 0.9,
+                    map: layerTexture
+                });
+                fillMaterials = matTri; // Extrude usually takes 2 mats: [face, sides]
+                // We'll apply array in a moment
+
+                geometryBase = new THREE.ShapeGeometry(shape);
+                geometryBase.rotateX(-Math.PI / 2);
+                sliceGeo = new THREE.ShapeGeometry(shape);
+            }
+            else if (state.shape === 'cyl') {
+                const r = state.dim1 / 1.5;
+                
+                geometryFill = new THREE.CylinderGeometry(r, r, 1, 32);
+                
+                // Wireframe
+                const cylGeo = new THREE.CylinderGeometry(r, r, h, 32, h); // Height segments = h
+                // Use WireframeGeometry to show the segments
+                const wireEdges = new THREE.WireframeGeometry(cylGeo); 
+                // But WireframeGeometry shows triangles. Let's stick to edges + rings
+                const mainEdges = new THREE.EdgesGeometry(new THREE.CylinderGeometry(r, r, h, 32));
+                const ringsGroup = new THREE.Group();
+                const ringGeo = new THREE.CircleGeometry(r, 32);
+                const ringEdges = new THREE.EdgesGeometry(ringGeo);
+                ringEdges.rotateX(Math.PI/2);
+                
+                for(let i=1; i<h; i++) {
+                    const ring = new THREE.LineSegments(ringEdges, gridWireMaterial);
+                    ring.position.y = i - h/2;
+                    ringsGroup.add(ring);
+                }
+                
+                const shellWire = new THREE.LineSegments(mainEdges, wireframeMaterial);
+                currentMeshWire = new THREE.Group();
+                currentMeshWire.add(shellWire);
+                currentMeshWire.add(ringsGroup);
+                currentMeshWire.position.y = h / 2;
+                mainGroup.add(currentMeshWire);
+
+                // Fill Material: Textured to show layers
+                const layerTexture = createGridTexture();
+                layerTexture.repeat.set(6, 1); // Wrap around 6 times
+                const matCylSide = new THREE.MeshStandardMaterial({
+                    color: 0x6366f1, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.9,
+                    map: layerTexture, side: THREE.DoubleSide
+                });
+                const matCylTop = new THREE.MeshStandardMaterial({
+                    color: 0x6366f1, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.9,
+                    side: THREE.DoubleSide
+                });
+                fillMaterials = [matCylSide, matCylTop, matCylTop]; // Cylinder takes [side, top, bottom]
+
+                geometryBase = new THREE.CircleGeometry(r, 32);
+                geometryBase.rotateX(-Math.PI / 2);
+                sliceGeo = new THREE.CircleGeometry(r, 32);
+                sliceGeo.rotateX(-Math.PI / 2);
+            }
+
+            // 1. Base
+            const baseMesh = new THREE.Mesh(geometryBase, baseMaterial);
+            baseMesh.position.y = 0.02;
+            mainGroup.add(baseMesh);
+
+            // 2. Fill Mesh
+            currentMeshFill = new THREE.Mesh(geometryFill, fillMaterials);
+            
+            // Edges for visual crispness
+            const edgesGeo = new THREE.EdgesGeometry(geometryFill);
+            const currentEdges = new THREE.LineSegments(edgesGeo, new THREE.LineBasicMaterial({ color: 0x312e81 }));
+            currentMeshFill.add(currentEdges);
+            
+            currentMeshFill.position.y = 0;
+            
+            if(state.shape === 'tri') {
+                // Triangle orientation fix
+                // Extrude is along Z. Rotate X-90 puts Z up (Y).
+                // Rotate Z-180 just spins it.
+                // Our Grid Wireframe for Tri was carefully manually positioned.
+                currentMeshFill.rotation.x = Math.PI / 2;
+                currentMeshFill.rotation.z = Math.PI;
+                // Side material UVs for Extrude are tricky.
+                // Usually Material 0 is Front/Back, Material 1 is Sides.
+                const matTriSide = new THREE.MeshStandardMaterial({
+                    color: 0x6366f1, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.9
+                    // Grid texture removed from lateral faces
+                });
+                 const matTriFace = new THREE.MeshStandardMaterial({
+                    color: 0x6366f1, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.9
+                });
+                currentMeshFill.material = [matTriFace, matTriSide];
+            }
+            
+            mainGroup.add(currentMeshFill);
+
+            // 3. Slice
+            currentSlice = new THREE.Mesh(sliceGeo, sliceMaterial);
+            const sliceLines = new THREE.LineSegments(new THREE.EdgesGeometry(sliceGeo), sliceEdgeMaterial);
+            currentSlice.add(sliceLines);
+            if(state.shape === 'tri') {
+                 currentSlice.rotation.x = Math.PI / 2;
+                 currentSlice.rotation.z = Math.PI;
+            }
+            currentSlice.visible = false;
+            mainGroup.add(currentSlice);
+
+            updateVisuals();
+        }
+
+        function updateVisuals() {
+            if (!currentMeshFill) return;
+
+            const targetH = state.height;
+
+            if (state.mode === 'fill') {
+                currentSlice.visible = false;
+                currentMeshFill.visible = true;
+                
+                const currentH = targetH * state.fillProgress;
+                updateMath(currentH);
+
+                // Update Texture Repeats to simulate "stacking"
+                if(state.shape === 'rect') {
+                    // Mats: +x, -x, +y, -y, +z, -z
+                    // Side mats are 0, 1, 4, 5
+                    // We mapped them carefully in createPrism
+                    // Note: BoxGeometry(w, 1, d)
+                    const mats = currentMeshFill.material;
+                    // Side X (Depth Z): Repeat Y = currentH
+                    mats[0].map.repeat.y = currentH;
+                    mats[1].map.repeat.y = currentH;
+                    // Side Z (Width X): Repeat Y = currentH
+                    mats[4].map.repeat.y = currentH;
+                    mats[5].map.repeat.y = currentH;
+                    
+                    // Top: No change needed
+                } else if (state.shape === 'cyl') {
+                    // Cylinder mats: [side, top, bottom]
+                    currentMeshFill.material[0].map.repeat.y = currentH;
+                } else if (state.shape === 'tri') {
+                    // Tri mats: [face, side]
+                    if(currentMeshFill.material[1].map)
+                        currentMeshFill.material[1].map.repeat.y = currentH;
+                }
+
+                if (state.shape === 'tri') {
+                     currentMeshFill.scale.set(1, 1, currentH);
+                     currentMeshFill.position.y = currentH / 2;
+                } else {
+                    currentMeshFill.scale.set(1, currentH, 1);
+                    currentMeshFill.position.y = currentH / 2;
+                }
+            } else if (state.mode === 'slice') {
+                currentMeshFill.visible = false;
+                currentSlice.visible = true;
+                const currentY = targetH * state.fillProgress;
+                currentSlice.position.y = currentY;
+                updateMath(currentY);
+            }
+        }
+
+        function updateMath(visualHeight) {
+            let area = 0;
+            let w = parseFloat(state.dim1);
+            let d = parseFloat(state.dim2);
+            
+            if (state.shape === 'rect') {
+                area = w * d;
+            } else if (state.shape === 'tri') {
+                area = 0.5 * w * d;
+            } else if (state.shape === 'cyl') {
+                let r = w / 1.5;
+                area = Math.PI * r * r;
+            }
+            
+            state.baseArea = area;
+            state.volume = area * state.height;
+
+            const currentVisualVol = area * visualHeight;
+
+            document.getElementById('display-base-area').textContent = area.toFixed(2);
+            document.getElementById('display-height').textContent = visualHeight.toFixed(2);
+            document.getElementById('display-volume').textContent = currentVisualVol.toFixed(2);
+
+            const msg = document.getElementById('slice-message');
+            if(state.mode === 'slice') {
+                msg.classList.remove('hidden');
+            } else {
+                msg.classList.add('hidden');
+            }
+        }
+
+        // Event Listeners
+        const s1 = document.getElementById('slider-dim1');
+        const s2 = document.getElementById('slider-dim2');
+        const sh = document.getElementById('slider-height');
+        
+        const l1 = document.getElementById('label-dim1');
+        const l2 = document.getElementById('label-dim2');
+        const c2 = document.getElementById('container-dim2');
+        const v1 = document.getElementById('val-dim1');
+        const v2 = document.getElementById('val-dim2');
+        const vh = document.getElementById('val-height');
+        const lh = document.getElementById('label-height');
+
+        function updateStateFromDOM() {
+            state.dim1 = parseFloat(s1.value);
+            state.dim2 = parseFloat(s2.value);
+            state.height = parseFloat(sh.value);
+            
+            v1.textContent = state.dim1;
+            v2.textContent = state.dim2;
+            vh.textContent = state.height;
+
+            if (animationFrameId) {
+                cancelAnimationFrame(animationFrameId);
+                animationFrameId = null;
+            }
+            state.mode = 'fill';
+            state.fillProgress = 1.0;
+            
+            createPrism(); 
+        }
+
+        [s1, s2, sh].forEach(el => el.addEventListener('input', updateStateFromDOM));
+
+        function setShape(type) {
+            state.shape = type;
+            ['rect', 'tri', 'cyl'].forEach(t => {
+                const btn = document.getElementById(`btn-${t}`);
+                if (t === type) {
+                    btn.className = "flex-1 py-2 text-sm rounded-md shadow-sm bg-white font-medium text-indigo-600 ring-1 ring-indigo-100 transition-all";
+                } else {
+                    btn.className = "flex-1 py-2 text-sm rounded-md text-gray-500 font-medium hover:text-gray-700 transition-all hover:bg-gray-50";
+                }
+            });
+
+            if (type === 'rect') {
+                l1.textContent = "Width";
+                c2.style.display = "block";
+                l2.textContent = "Depth";
+                lh.textContent = "Height (h)";
+            } else if (type === 'tri') {
+                l1.textContent = "Base of Triangle";
+                c2.style.display = "block";
+                l2.textContent = "Height of Triangle";
+                lh.textContent = "Height of Prism (h)";
+            } else if (type === 'cyl') {
+                l1.textContent = "Radius";
+                c2.style.display = "none";
+                lh.textContent = "Height (h)";
+            }
+            updateStateFromDOM();
+        }
+
+        // --- ANIMATION CONTROL ---
+        let animationFrameId;
+
+        function animateFill() {
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+            state.mode = 'fill';
+            state.fillProgress = 0;
+            updateVisuals();
+            
+            let start = null;
+            const duration = 2000; 
+
+            function step(timestamp) {
+                if (!start) start = timestamp;
+                const progress = timestamp - start;
+                const pct = Math.min(progress / duration, 1);
+                
+                const ease = 1 - Math.pow(1 - pct, 3);
+                state.fillProgress = ease;
+                updateVisuals();
+
+                if (progress < duration) {
+                    animationFrameId = requestAnimationFrame(step);
+                }
+            }
+            animationFrameId = requestAnimationFrame(step);
+        }
+
+        function animateSlice() {
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+            state.mode = 'slice';
+            state.fillProgress = 0;
+            updateVisuals();
+
+            let start = null;
+            const speed = 0.002;
+
+            function loop(timestamp) {
+                if (!start) start = timestamp;
+                const elapsed = timestamp - start;
+                const sine = (Math.sin(elapsed * speed) + 1) / 2;
+                state.fillProgress = sine;
+                updateVisuals();
+                animationFrameId = requestAnimationFrame(loop);
+            }
+            animationFrameId = requestAnimationFrame(loop);
+        }
+
+        // --- MOUSE / ROTATION ---
+        let isDragging = false;
+        let previousMousePosition = { x: 0, y: 0 };
+        let spherical = new THREE.Spherical().setFromVector3(camera.position);
+
+        canvas.addEventListener('mousedown', (e) => {
+            isDragging = true;
+            previousMousePosition = { x: e.clientX, y: e.clientY };
+        });
+
+        canvas.addEventListener('touchstart', (e) => {
+            isDragging = true;
+            previousMousePosition = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        }, {passive: false});
+
+        const onMove = (clientX, clientY) => {
+            if (!isDragging) return;
+            const deltaMove = {
+                x: clientX - previousMousePosition.x,
+                y: clientY - previousMousePosition.y
+            };
+            const rotateSpeed = 0.005;
+            spherical.theta -= deltaMove.x * rotateSpeed;
+            spherical.phi -= deltaMove.y * rotateSpeed;
+            spherical.phi = Math.max(0.1, Math.min(Math.PI - 0.1, spherical.phi));
+            spherical.makeSafe();
+            camera.position.setFromSpherical(spherical);
+            camera.lookAt(0, 2.5, 0);
+            previousMousePosition = { x: clientX, y: clientY };
+        };
+
+        canvas.addEventListener('mousemove', (e) => onMove(e.clientX, e.clientY));
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault(); 
+            onMove(e.touches[0].clientX, e.touches[0].clientY)
+        }, {passive: false});
+
+        const endDrag = () => { isDragging = false; };
+        window.addEventListener('mouseup', endDrag);
+        window.addEventListener('touchend', endDrag);
+
+        window.addEventListener('resize', () => {
+            const width = canvas.clientWidth;
+            const height = canvas.clientHeight;
+            renderer.setSize(width, height);
+            camera.aspect = width / height;
+            camera.updateProjectionMatrix();
+        });
+
+        function animateScene() {
+            requestAnimationFrame(animateScene);
+            renderer.render(scene, camera);
+        }
+
+        // Init
+        setShape('rect'); 
+        animateScene();
+        animateFill(); 
+
+    </script>
+</body>
+</html>
